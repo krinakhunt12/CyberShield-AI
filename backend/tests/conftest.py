@@ -1,9 +1,18 @@
+import atexit
 import os
+import shutil
+import tempfile
+from pathlib import Path
+
+# A file database, not in-memory: in-memory SQLite shares one connection between all threads,
+# and concurrent requests (e.g. two WebSocket logins) on it can segfault the interpreter.
+_db_dir = tempfile.mkdtemp(prefix="cybershield-test-")
+atexit.register(shutil.rmtree, _db_dir, ignore_errors=True)
 
 # Must be set before the app is imported.
 os.environ.update(
     ENVIRONMENT="test",
-    DATABASE_URL="sqlite://",
+    DATABASE_URL=f"sqlite:///{Path(_db_dir, 'test.db').as_posix()}",
     SECRET_KEY="test-secret-key-that-is-long-enough-0123456789",
     AUTO_SEED="false",
     CORS_ORIGINS="http://localhost:5173",
