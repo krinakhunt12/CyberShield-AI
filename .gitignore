@@ -1,0 +1,49 @@
+# --- secrets & env (templates are allowed) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secret.bin
+
+# --- logs (may contain dev reset links and local paths) ---
+*.log
+logs/
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- databases ---
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# --- node ---
+node_modules/
+dist/
+*.tsbuildinfo
+*.local
+
+# --- ML data (large / licensed) ---
+machine-learning/datasets/raw/
+machine-learning/datasets/processed/
+.ipynb_checkpoints/
+
+# --- agent build output ---
+desktop-agent/build/
+
+# --- os / ide ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
