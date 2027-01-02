@@ -236,3 +236,34 @@ def test_usb_event_becomes_priority_batch(tmp_path):
     (_, body), = a.queue.peek(1)
     assert body["usb_events"][0]["vendor_id"] == "0951"
     assert a.recent and "USB connected" in a.recent[0]
+
+
+# ------------------------------------------------------------------ inventory
+def test_inventory_shape_matches_server_contract():
+    from collectors.inventory import collect_inventory
+
+    inv = collect_inventory()
+    assert set(inv) == {"os", "hardware", "disks", "adapters", "users", "security", "software"}
+    assert inv["hardware"]["ram_total_bytes"] > 0
+    assert len(inv["software"]) <= 800
+    assert all(set(s) == {"name", "version", "publisher"} for s in inv["software"])
+    assert all(v in (True, False, None) for v in inv["security"].values())
+
+
+def test_inventory_sent_once_per_interval_and_retried_after_failure():
+    seen, status = [], [500]
+
+    def handler(request):
+        seen.append(request.url.path)
+        return httpx.Response(status[0], json={})
+
+    now = [0.0]
+    agent = Agent(AgentConfig(server_url="http://localhost:8000", device_id="d", device_uid="u"), client_with(handler), EventQueue(), clock=lambda: now[0])
+    agent.inventory_if_due()
+    agent.inventory_if_due()
+    assert len(seen) == 1
+    status[0], now[0] = 200, 301
+    agent.inventory_if_due()
+    now[0] = 302
+    agent.inventory_if_due()
+    assert seen == ["/api/v1/agent/inventory"] * 2

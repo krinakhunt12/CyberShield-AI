@@ -7,6 +7,7 @@ import { SeverityBadge, StatusPill, SyntheticBadge } from '@/components/ui/badge
 import { Button } from '@/components/ui/button'
 import { Overlay } from '@/components/ui/overlay'
 import { ErrorState, Loading } from '@/components/ui/states'
+import { toast } from '@/components/ui/toast'
 import { api, ApiError } from '@/services/api'
 import { useAuth } from '@/stores/auth'
 import type { Alert, AlertNote, AlertStatus } from '@/types/api'
@@ -20,6 +21,8 @@ const NEXT: Record<AlertStatus, AlertStatus[]> = {
   resolved: ['investigating'],
   false_positive: ['investigating'],
 }
+// Mirrors backend/app/risk_engine/scoring.py.
+const RISK_WEIGHT = { critical: 40, high: 25, medium: 10, low: 3 }
 const ACTION_LABEL: Record<AlertStatus, string> = { new: 'New', acknowledged: 'Acknowledge', investigating: 'Start investigation', resolved: 'Mark resolved', false_positive: 'False positive' }
 
 export function AlertDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
@@ -30,14 +33,14 @@ export function AlertDrawer({ id, onClose, onChanged }: { id: string | null; onC
   const alert = useQuery({ queryKey: ['alert', id], queryFn: () => api<Alert>(`/alerts/${id}`), enabled: !!id })
   const timeline = useQuery({ queryKey: ['alert-timeline', id], queryFn: () => api<AlertNote[]>(`/alerts/${id}/timeline`), enabled: !!id })
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['alert', id] }); void qc.invalidateQueries({ queryKey: ['alert-timeline', id] }); onChanged() }
-  const setStatus = useMutation({ mutationFn: (s: AlertStatus) => api(`/alerts/${id}/status`, { method: 'POST', body: { status: s, comment } }), onSuccess: () => { setComment(''); refresh() } })
-  const assignMe = useMutation({ mutationFn: () => api(`/alerts/${id}/assign`, { method: 'POST', body: { user_id: me?.id } }), onSuccess: refresh })
-  const addNote = useMutation({ mutationFn: () => api(`/alerts/${id}/notes`, { method: 'POST', body: { body: note } }), onSuccess: () => { setNote(''); refresh() } })
+  const setStatus = useMutation({ mutationFn: (s: AlertStatus) => api(`/alerts/${id}/status`, { method: 'POST', body: { status: s, comment } }), onSuccess: () => { setComment(''); toast('Alert status updated.'); refresh() } })
+  const assignMe = useMutation({ mutationFn: () => api(`/alerts/${id}/assign`, { method: 'POST', body: { user_id: me?.id } }), onSuccess: () => { toast('Alert assigned to you.'); refresh() } })
+  const addNote = useMutation({ mutationFn: () => api(`/alerts/${id}/notes`, { method: 'POST', body: { body: note } }), onSuccess: () => { setNote(''); toast('Note added.'); refresh() } })
   const err = [setStatus, assignMe, addNote].map((m) => m.error).find(Boolean)
   const a = alert.data
 
   return (
-    <Overlay open={!!id} onClose={onClose} title="Alert details" side>
+    <Overlay open={!!id} onClose={onClose} title="Alert investigation" side>
       {alert.isPending ? <Loading what="alert" /> : alert.isError || !a ? <ErrorState what="alert" /> : (
         <div className="space-y-6">
           <div>
@@ -47,14 +50,22 @@ export function AlertDrawer({ id, onClose, onChanged }: { id: string | null; onC
             <p className="mt-2 text-xs text-muted">{a.rule_id} · source: {a.source} · {fmtDate(a.created_at)}{a.device_id && <> · <Link className="text-violet hover:underline" to={`/devices/${a.device_id}`}>{a.device_hostname}</Link></>}</p>
           </div>
 
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            {([
+              ['Affected endpoint', a.device_hostname ?? '—'], ['Detection source', `${a.source} · ${a.rule_id}`], ['Category', a.category],
+              ['Detection score', a.score == null ? 'None (rule-based)' : String(a.score)],
+            ] as const).map(([k, v]) => <div key={k} className="rounded-xl border border-border bg-bg-2/70 p-3"><dt className="eyebrow">{k}</dt><dd className="mt-1 break-words">{v}</dd></div>)}
+          </dl>
+          <p className="text-xs text-faint">While open, this {a.severity} alert adds {RISK_WEIGHT[a.severity]} points to the device risk score (capped at 100). The score is a heuristic, not a probability.</p>
+
           {err && <Banner>{err instanceof ApiError ? err.message : 'Action failed.'}</Banner>}
           <PermissionGate permission="alerts:manage">
             <div className="space-y-3 rounded-xl border border-border p-4">
               <div className="text-sm font-medium">Investigation</div>
               <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} placeholder="Optional comment for this status change" aria-label="Status comment" className="h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm" />
               <div className="flex flex-wrap gap-2">
-                {NEXT[a.status].map((s) => <Button key={s} size="sm" variant={s === 'false_positive' ? 'outline' : 'primary'} disabled={setStatus.isPending} onClick={() => setStatus.mutate(s)}>{ACTION_LABEL[s]}</Button>)}
-                {a.assigned_to !== me?.id && <Button size="sm" variant="outline" onClick={() => assignMe.mutate()}>Assign to me</Button>}
+                {NEXT[a.status].map((s) => <Button key={s} size="sm" variant={s === 'false_positive' ? 'outline' : 'primary'} disabled={setStatus.isPending} onClick={() => setStatus.mutate(s)}>{setStatus.isPending && setStatus.variables === s ? 'Saving…' : ACTION_LABEL[s]}</Button>)}
+                {a.assigned_to !== me?.id && <Button size="sm" variant="outline" disabled={assignMe.isPending} onClick={() => assignMe.mutate()}>Assign to me</Button>}
               </div>
               {a.assigned_to && <p className="text-xs text-muted">{a.assigned_to === me?.id ? 'Assigned to you' : 'Assigned to another administrator'}</p>}
             </div>
@@ -77,7 +88,7 @@ export function AlertDrawer({ id, onClose, onChanged }: { id: string | null; onC
           </div>
 
           <div>
-            <div className="mb-2 text-sm font-medium">Timeline &amp; notes</div>
+            <div className="mb-2 text-sm font-medium">Investigation timeline &amp; notes</div>
             {timeline.data?.length === 0 && <p className="text-sm text-muted">No activity yet.</p>}
             <ul className="space-y-3 border-l border-border pl-4">
               {timeline.data?.map((n) => (

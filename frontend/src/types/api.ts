@@ -120,3 +120,41 @@ export interface DashboardSummary {
   top_risk_devices: Device[]
   recent_alerts: Alert[]
 }
+
+export interface Counted { name: string; count: number }
+export interface NetworkOverview {
+  devices_reporting: number; last_snapshot: string | null; total: number; established: number
+  listening_total: number; exposed: number; remote_hosts: number
+  by_state: Counted[]; by_process: Counted[]; by_remote_port: Counted[]; by_remote_host: Counted[]
+  listening: { device_id: string; hostname: string; proto: string; port: number; address: string; process: string | null; exposed: boolean }[]
+}
+export interface NetworkConnection extends ConnectionRow { id: string; device_id: string; hostname: string }
+
+export interface IntelligenceSummary {
+  days: number; total: number; previous_total: number; open: number
+  daily: ({ date: string } & Record<Severity, number>)[]
+  by_category: Record<string, number>; by_severity: Record<string, number>; by_status: Record<string, number>
+  rules: { id: string; category: string; name: string; mitre: string[]; count: number }[]
+  techniques: { id: string; count: number }[]
+  top_devices: { id: string; hostname: string; open_alerts: number }[]
+}
+
+export interface Inventory {
+  os?: { name: string; version: string; build: string; architecture: string; boot_time: string | null }
+  hardware?: { manufacturer: string; model: string; bios_version: string; cpu_model: string; cpu_cores: number | null; cpu_threads: number | null; cpu_mhz: number | null; ram_total_bytes: number; swap_total_bytes: number; battery_percent: number | null; on_ac_power: boolean | null }
+  disks?: { mount: string; filesystem: string; total_bytes: number; used_bytes: number; removable: boolean }[]
+  adapters?: { name: string; up: boolean; speed_mbps: number; mac: string; addresses: string[] }[]
+  users?: { name: string; started: string | null }[]
+  software?: { name: string; version: string; publisher: string }[]
+}
+export interface InventoryReport {
+  collected_at: string | null
+  inventory: Inventory | null
+  checks: { key: string; label: string; status: 'pass' | 'fail' | 'unknown' }[]
+}
+
+export interface PlatformSettings {
+  app_name: string; environment: string; online_threshold_seconds: number; agent_heartbeat_seconds: number
+  agent_telemetry_seconds: number; telemetry_retention_days: number; alert_dedupe_minutes: number; domain_lookup: boolean
+  password_min_length: number; max_failed_logins: number; lockout_minutes: number; access_token_minutes: number; email_configured: boolean
+}

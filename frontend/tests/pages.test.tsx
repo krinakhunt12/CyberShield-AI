@@ -35,7 +35,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('DashboardPage', () => {
   it('shows honest empty states (no fake data) when nothing has been reported', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => json(String(url).includes('/dashboard/domains') ? noDomains : summary()))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => json(String(url).includes('/dashboard/domains') ? noDomains : String(url).includes('/dashboard/summary') ? summary() : { items: [], total: 0, page: 1, page_size: 100 }))
     render(wrap(<DashboardPage />))
     expect(await screen.findByText(/No devices are reporting yet/)).toBeInTheDocument()
     expect(screen.getByText('No alerts in the last 24 hours')).toBeInTheDocument()
@@ -52,11 +52,12 @@ describe('DashboardPage', () => {
       if (u.includes('/dashboard/domains')) return json({ ...noDomains, totals: { ...noDomains.totals, domains: 1 }, domains: [{ domain: 'example.com', kind: 'domain', verified: true, ips: ['1.2.3.4'], hosts: ['a.example.com'], ports: [443], flags: [], processes: [{ name: 'chrome.exe', sightings: 2 }], devices: [{ id: 'd1', hostname: 'MY-PC' }], sightings: 2, first_seen: '2026-01-01T00:00:00Z', last_seen: '2026-01-01T00:00:00Z' }] })
       if (u.includes('/dashboard/summary')) return json(summary({ devices: { total: 3, online: 2, offline: 1 }, recent_alerts: [alert('new')], alerts: { ...summary().alerts, open: 1, by_category: { usb: 1 } } }))
       if (u.includes('/devices/d1')) return json({ device: dev, metrics, processes: procs, connections: conns, usb_events: [], alerts: [] })
-      return json({ items: [dev], total: 1, page: 1, page_size: 50 })
+      if (u.includes('/alerts?')) return json({ items: [alert('new')], total: 1, page: 1, page_size: 100 })
+      return json({ items: [dev], total: 1, page: 1, page_size: 100 })
     })
     render(wrap(<DashboardPage />))
     expect((await screen.findAllByText('Unapproved USB device connected')).length).toBeGreaterThan(0)
-    expect(screen.getByText('Registered devices').previousSibling).toHaveTextContent('3')
+    expect(screen.getByText('Total Endpoints').previousSibling).toHaveTextContent('3')
     expect((await screen.findAllByText(/MY-PC/)).length).toBeGreaterThan(0)
     expect(await screen.findAllByText(/chrome\.exe/)).not.toHaveLength(0)
     expect(screen.getByRole('img', { name: /Highest device risk 0 of 100/ })).toBeInTheDocument()

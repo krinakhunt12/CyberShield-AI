@@ -32,6 +32,9 @@ class ApiClient:
     def heartbeat(self) -> str:
         return self._classify(lambda: self._c.post("/agent/heartbeat"))
 
+    def send_inventory(self, payload: dict) -> str:
+        return self._classify(lambda: self._c.post("/agent/inventory", json=payload))
+
     def send_batch(self, payload: dict) -> str:
         return self._classify(lambda: self._c.post("/agent/telemetry", json=payload))
 

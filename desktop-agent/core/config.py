@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
-AGENT_VERSION = "0.1.0"
+AGENT_VERSION = "0.2.0"
 
 
 def home_dir() -> Path:
@@ -41,6 +41,7 @@ class AgentConfig:
     process_interval: int = 120  # process snapshot
     connection_interval: int = 60  # network connection metadata snapshot
     usb_poll_interval: int = 6
+    inventory_interval: int = 3600  # hardware/software inventory; 0 turns it off
     max_processes: int = 300
     max_connections: int = 500
     batch_max_age: int = 15

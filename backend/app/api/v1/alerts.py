@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
@@ -30,6 +31,8 @@ def list_alerts(
     category: str | None = Query(None, max_length=40),
     device_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=100),
+    created_from: datetime | None = None,
+    created_to: datetime | None = None,
     sort: str = Query("-created_at", pattern="^-?(created_at|severity)$"),
     page: int = 1, page_size: int = 25,
     actor: User = Depends(require_permission("alerts:read")), db: DbSession = Depends(get_db),
@@ -52,6 +55,11 @@ def list_alerts(
     if q:
         like = f"%{q.lower()}%"
         stmt = stmt.where(or_(func.lower(Alert.title).like(like), func.lower(Alert.description).like(like)))
+    # A timestamp without an offset is read as UTC.
+    if created_from:
+        stmt = stmt.where(Alert.created_at >= (created_from if created_from.tzinfo else created_from.replace(tzinfo=timezone.utc)))
+    if created_to:
+        stmt = stmt.where(Alert.created_at <= (created_to if created_to.tzinfo else created_to.replace(tzinfo=timezone.utc)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     desc = sort.startswith("-")
     if sort.lstrip("-") == "severity":

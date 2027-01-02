@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 import psutil
 
+from collectors.inventory import collect_inventory
 from collectors.network import collect_connections, local_ip
 from collectors.processes import collect_processes
 from collectors.system import collect_metrics
@@ -31,6 +32,7 @@ class Agent:
         self.due = {"metrics": now, "processes": now, "network": now, "heartbeat": now + cfg.heartbeat_interval}
         self.fails = 0
         self.next_send = now
+        self.next_inventory = now
         self.connected = False
         self.revoked = False
         self.last_sync: str | None = None
@@ -105,6 +107,22 @@ class Agent:
         if self.queue.size() == 0 and self.client.heartbeat() == SendResult.UNAUTHORIZED:
             self.revoked = True
 
+    # ------------------------------------------------------------------ inventory
+    def inventory_if_due(self) -> None:
+        """Current state rather than an event, so it is not queued: a failure is simply retried later."""
+        if self.revoked or self.cfg.inventory_interval <= 0 or self.clock() < self.next_inventory:
+            return
+        try:
+            res = self.client.send_inventory(collect_inventory())
+        except Exception:
+            log.exception("inventory failure (continuing)")
+            res = SendResult.RETRY
+        if res == SendResult.UNAUTHORIZED:
+            self.revoked = True
+        elif res != SendResult.OK:
+            log.warning("inventory not accepted (%s); will retry", res)
+        self.next_inventory = self.clock() + (self.cfg.inventory_interval if res == SendResult.OK else 300)
+
     # ---------------------------------------------------------------------- state
     def write_state(self) -> None:
         state = {
@@ -133,6 +151,7 @@ class Agent:
         log.info("agent running (device %s) -> %s", self.cfg.device_id, self.cfg.server_url)
         while not self.stop.is_set():
             self.tick()
+            self.inventory_if_due()
             self.stop.wait(1.0)
         log.info("shutting down: final flush")
         self.next_send = 0

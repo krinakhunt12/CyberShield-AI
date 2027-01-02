@@ -129,3 +129,8 @@ npm audit
 
 ## Where things are
 `documentation/` plans · `documentation/PROGRESS.md` verified status · `documentation/SECURITY_STANDARDS.md` security design.
+
+
+cd backend
+.\.venv\Scripts\python -m alembic upgrade head
+.\.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000

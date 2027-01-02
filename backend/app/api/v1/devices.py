@@ -14,6 +14,7 @@ from app.schemas.agent import (
 )
 from app.schemas.common import Message, Page, PageParams
 from app.services import devices as svc
+from app.services import inventory as inventory_service
 
 router = APIRouter(tags=["devices"])
 
@@ -60,6 +61,11 @@ def device_detail(device_id: uuid.UUID, actor: User = Depends(require_permission
         usb_events=[UsbEventOut(ts=e.ts, event=e.event, vendor_id=u.vendor_id, product_id=u.product_id, serial=u.serial, name=u.name, usb_status=u.status) for e, u in usb],
         alerts=[AlertOut.model_validate(a).model_copy(update={"device_hostname": d.hostname}) for a in alerts],
     )
+
+
+@router.get("/devices/{device_id}/inventory")
+def device_inventory(device_id: uuid.UUID, actor: User = Depends(require_permission("devices:read")), db: DbSession = Depends(get_db)):
+    return inventory_service.report(db, svc.get_device_scoped(db, org_scope(actor), device_id))
 
 
 @router.post("/devices/{device_id}/revoke", response_model=Message)

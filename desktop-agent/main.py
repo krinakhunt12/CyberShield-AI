@@ -59,6 +59,7 @@ def cmd_run(a) -> int:
     if a.once:
         agent.poll_usb()
         agent.tick()
+        agent.inventory_if_due()
         agent.write_state()
         print(json.dumps({"connected": agent.connected, "queued": queue.size(), "error": agent.last_error}))
         return 0 if agent.connected else 1

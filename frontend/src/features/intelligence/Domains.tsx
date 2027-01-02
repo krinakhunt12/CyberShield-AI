@@ -1,10 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Overlay } from '@/components/ui/overlay'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/states'
-import { api } from '@/services/api'
-import type { DomainReport, DomainRow } from '@/types/api'
+import { useDomains } from '@/features/dashboard/data'
+import type { DomainRow } from '@/types/api'
 import { fmtDate, timeAgo } from '@/utils/format'
 
 const FLAG_LABEL: Record<string, string> = { plaintext_port: 'Plaintext port', uncommon_port: 'Uncommon port' }
@@ -20,7 +19,7 @@ function Flags({ row }: { row: DomainRow }) {
   )
 }
 
-/** Which process talks to which domain. Line width follows how often the pair was seen. */
+/** Which process talks to which domain. Amber paths are flagged by a rule. Line width follows how often the pair was seen. */
 function FlowMap({ rows, onPick }: { rows: DomainRow[]; onPick: (domain: string) => void }) {
   const domains = rows.slice(0, 8)
   const totals = new Map<string, number>()
@@ -39,13 +38,13 @@ function FlowMap({ rows, onPick }: { rows: DomainRow[]; onPick: (domain: string)
       }))}
       {procs.map((n, i) => (
         <g key={n} transform={`translate(0 ${y(i, procs.length)})`}>
-          <rect x="1" y="-14" width="189" height="28" rx="14" fill="#12121d" stroke="#2a2740" />
+          <rect x="1" y="-14" width="189" height="28" rx="14" fill="#161625" stroke="#25253a" />
           <text x="95" y="4" textAnchor="middle" fontSize="12" fill="#f8fafc">{short(n, 24)}<title>{n}</title></text>
         </g>
       ))}
       {domains.map((d, j) => (
-        <g key={d.domain} transform={`translate(560 ${y(j, domains.length)})`} className="cursor-pointer" onClick={() => onPick(d.domain)}>
-          <rect x="0" y="-14" width="239" height="28" rx="14" fill="#12121d" stroke={d.flags.length ? '#f59e0b' : '#8b5cf6'} />
+        <g key={d.domain} transform={`translate(560 ${y(j, domains.length)})`} className="cursor-pointer" onClick={() => onPick(d.domain)} role="button" tabIndex={0} aria-label={`Inspect ${d.domain} in map`} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(d.domain) } }}>
+          <rect x="0" y="-14" width="239" height="28" rx="14" fill="#161625" stroke={d.flags.length ? '#f59e0b' : '#8b5cf6'} />
           <text x="120" y="4" textAnchor="middle" fontSize="12" fill="#f8fafc">{short(d.domain, 32)}<title>{d.domain}</title></text>
         </g>
       ))}
@@ -53,7 +52,7 @@ function FlowMap({ rows, onPick }: { rows: DomainRow[]; onPick: (domain: string)
   )
 }
 
-function Detail({ row }: { row: DomainRow }) {
+export function DomainDetail({ row }: { row: DomainRow }) {
   const facts: [string, string][] = [
     ['First seen', fmtDate(row.first_seen)], ['Last seen', fmtDate(row.last_seen)], ['Times seen', String(row.sightings)],
     ['Ports', row.ports.join(', ') || '—'],
@@ -78,7 +77,7 @@ export function DomainIntelligence() {
   const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
   const close = useCallback(() => setOpen(null), [])
-  const q = useQuery({ queryKey: ['dashboard', 'domains', hours], queryFn: () => api<DomainReport>(`/dashboard/domains?hours=${hours}`), refetchInterval: 30_000 })
+  const q = useDomains(hours)
 
   const needle = text.trim().toLowerCase()
   const rows = (q.data?.domains ?? []).filter((d) =>
@@ -88,9 +87,9 @@ export function DomainIntelligence() {
   const selected = q.data?.domains.find((d) => d.domain === open)
 
   return (
-    <section className="glass p-6" aria-labelledby="domains-h">
+    <section className="glass enter min-w-0 p-5" aria-labelledby="domains-h">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="domains-h" className="text-xl font-medium">Domain intelligence</h2>
+        <div><p className="eyebrow">Network flow</p><h2 id="domains-h" className="text-base font-semibold">Domain intelligence</h2></div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search domain, IP or process" aria-label="Search domains" className="h-9 w-60 rounded-lg border border-border bg-card px-3" />
           <select value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label="Time window" className="h-9 rounded-lg border border-border bg-card px-2">
@@ -129,11 +128,11 @@ export function DomainIntelligence() {
             </>
           )}
           <p className="mt-4 text-xs text-muted">
-            {q.data.lookups_enabled ? 'Names come from reverse DNS and can differ from the website address (for example a CDN name).' : 'Domain lookup is turned off, so only IP addresses are shown.'} Flags are prompts to check, not proof of a threat.
+            {q.data.lookups_enabled ? 'Names come from reverse DNS and can differ from the website address (for example a CDN name).' : 'Domain lookup is turned off, so only IP addresses are shown.'} Flags come from fixed detection rules (plaintext or uncommon port). They are prompts to check, not proof of a threat.
           </p>
         </>
       )}
-      <Overlay open={!!selected} onClose={close} title={selected?.domain ?? ''} side>{selected && <Detail row={selected} />}</Overlay>
+      <Overlay open={!!selected} onClose={close} title={selected?.domain ?? ''} side>{selected && <DomainDetail row={selected} />}</Overlay>
     </section>
   )
 }

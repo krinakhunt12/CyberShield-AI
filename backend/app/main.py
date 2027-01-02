@@ -6,6 +6,8 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import admin, agent, alerts, auth, dashboard, devices, health, usb, users, ws
+from app.api.v1 import intelligence, network
+from app.api.v1 import settings as settings_api
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
@@ -67,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = APIRouter(prefix="/api/v1")
     api.include_router(auth.router)
     api.include_router(users.router)
-    for r in (admin, agent, alerts, dashboard, devices, usb):
+    for r in (admin, agent, alerts, dashboard, devices, intelligence, network, settings_api, usb):
         api.include_router(r.router)
     api.include_router(ws.router)
     app.include_router(health.router)

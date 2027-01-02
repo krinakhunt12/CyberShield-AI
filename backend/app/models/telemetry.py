@@ -81,6 +81,16 @@ class DeviceCredential(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
 
 
+class DeviceInventory(Base):
+    """Latest hardware/OS/software inventory per device (replaced on each report)."""
+
+    __tablename__ = "device_inventory"
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
+    organization_id: Mapped[uuid.UUID] = _org()
+    collected_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+
 class TelemetryBatch(Base):
     """Idempotency record: a retried batch is acknowledged but not stored twice."""
 

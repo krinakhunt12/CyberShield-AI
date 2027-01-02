@@ -9,7 +9,9 @@ from app.database.session import get_db
 from app.models import Device
 from app.schemas.agent import RegisterIn, RegisterOut, TelemetryAck, TelemetryBatchIn
 from app.schemas.common import Message
+from app.schemas.inventory import InventoryIn
 from app.services import devices as device_service
+from app.services import inventory as inventory_service
 from app.services import telemetry as telemetry_service
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -25,6 +27,12 @@ def register(body: RegisterIn, request: Request, db: DbSession = Depends(get_db)
 @router.post("/heartbeat", response_model=Message)
 def heartbeat(request: Request, device: Device = Depends(get_device), db: DbSession = Depends(get_db)):
     telemetry_service.heartbeat(db, device, client_ip(request))
+    return Message(message="ok")
+
+
+@router.post("/inventory", response_model=Message)
+def inventory(body: InventoryIn, device: Device = Depends(get_device), db: DbSession = Depends(get_db)):
+    inventory_service.save(db, device, body)
     return Message(message="ok")
 
 
